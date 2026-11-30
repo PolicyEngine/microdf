@@ -82,6 +82,11 @@ class MicroDataFrame(WeightPropagationMixin, pd.DataFrame):
         super().__finalize__(other, method=method, **kwargs)
         return finalize_weights(self, other, method, previous)
 
+    def _reindex_multi(self, *args, **kwargs):
+        # The pandas fast path can construct a result without finalizing it.
+        result = super()._reindex_multi(*args, **kwargs)
+        return result.__finalize__(self, method="reindex")
+
     def cov(
         self,
         min_periods: Optional[int] = None,
@@ -662,16 +667,14 @@ class MicroDataFrame(WeightPropagationMixin, pd.DataFrame):
         :param validate: If specified, checks if merge is of specified type.
         :return: MicroDataFrame with merged data.
         """
-        # Attach the left weights as a temporary column so pandas' merge
-        # propagates them onto every surviving output row (including
-        # many-to-many row duplications, inner-join filtering, and
-        # left-with-missing NaNs). We then strip the column back off.
+        # Carry left row positions through the join so unmatched rows can be
+        # distinguished from matched rows whose weights are missing.
         tmp = "__microdf_weights__"
         # Avoid clobbering if this exact name is already used.
         while tmp in self.columns or tmp in right.columns:
             tmp += "_"
         left_df = pd.DataFrame(self).copy()
-        left_df[tmp] = np.asarray(self.weights.values, dtype=float)
+        left_df[tmp] = np.arange(len(self))
         res = left_df.merge(
             right,
             how=how,
@@ -686,12 +689,12 @@ class MicroDataFrame(WeightPropagationMixin, pd.DataFrame):
             indicator=indicator,
             validate=validate,
         )
-        # Pull out the propagated weights. Rows with no left match in a
-        # right/outer join get NaN weight — fill with 0 so they don't
-        # poison later aggregations (a user who needs a different
-        # convention can override afterwards).
-        merged_weights = res[tmp].fillna(0).to_numpy(dtype=float)
-        res = res.drop(columns=[tmp])
+        positions = res.pop(tmp)
+        matched = positions.notna()
+        merged_weights = np.zeros(len(res), dtype=float)
+        merged_weights[matched] = self.weights.to_numpy()[
+            positions[matched].to_numpy(dtype=np.intp)
+        ]
         out = MicroDataFrame(res, weights=merged_weights)
         # Ensure the weights Series aligns with res.index regardless of
         # the default-RangeIndex behavior of set_weights.
