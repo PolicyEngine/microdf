@@ -625,9 +625,10 @@ class MicroSeries(WeightPropagationMixin, pd.Series):
     def quantile(self, q: np.ndarray, skipna: bool = True) -> pd.Series:
         """Calculates weighted quantiles of the MicroSeries.
 
-        Uses the inverse CDF method: the q-th quantile is the smallest
-        value where the cumulative weight proportion >= q. This matches
-        the default behavior of R's survey::svyquantile.
+        The inverse CDF returns the smallest value whose cumulative share
+        of positive weight reaches q. This is the lower-endpoint convention
+        of R's survey::svyquantile with qrule="math", the default since
+        survey 4.1. Floating-point accumulation can affect boundary values.
 
         :param q: Quantile(s) to calculate, must be in [0, 1].
         :type q: float or np.ndarray
@@ -715,13 +716,13 @@ class MicroSeries(WeightPropagationMixin, pd.Series):
 
         The factor and centering convention must match the survey design.
         Supported schemes use a common factor: jackknife covers unstratified
-        JK1 or common-factor delete-group replication, not arbitrary stratified
-        jackknife. Averaged bootstrap requiring additional factors is not
-        supported. See :func:`microdf.replication.replicate_variance` for factors.
+        JK1 without a finite population correction and delete-group replication
+        using the same factor. See
+        :func:`microdf.replication.replicate_variance` for factors.
 
-        Changing main weights without corresponding design-consistent replicate
-        adjustments invalidates the original replicates. Calibration can be
-        valid when repeated appropriately for every replicate.
+        Changing main weights alone can invalidate the original replicates.
+        Apply design-consistent adjustments to both sets of weights when
+        needed. For calibration, repeat the procedure for each replicate.
 
         :param statistic: Callable taking a MicroSeries and returning a float, e.g.
             ``lambda s: s.median()``.
