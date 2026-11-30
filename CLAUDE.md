@@ -4,18 +4,13 @@
 - All files must end with a newline character
 - **ALWAYS run `make format` before committing** - this will auto-fix most style issues
 - Run `make lint` after formatting to check if there are any remaining issues
-- Code formatting uses `ruff format` (79-char line length configured in pyproject.toml)
+- `ruff format` uses its default 88-character line length. The Makefile sets a 79-character wrap width for `docformatter`.
 
 ## Changelog Requirements
-- Every PR must include a `changelog.d/` file at the root
-- Format:
-  ```yaml
-  - bump: patch|minor|major
-    changes:
-      added|changed|removed|fixed:
-      - Description of change
-  ```
-- The file must not be empty and must end with a newline
+- Every PR targeting `main` must add a fragment under the root `changelog.d/` directory.
+- Name it `changelog.d/<name>.<type>.md`, for example `changelog.d/fix-copy-performance.fixed.md`.
+- The types in `pyproject.toml` determine the version bump. Use `fixed` or `changed` for a patch, `added` or `removed` for a minor bump, and `breaking` for a major bump.
+- Write a brief description of the change in Markdown and end the file with a newline.
 
 ## Testing
 - Install development dependencies first: `make install` or `pip install -e ".[dev]"`
@@ -37,7 +32,6 @@
 ## Dependencies
 - Dependencies are managed in `pyproject.toml`
 - Optional dependencies go in `[project.optional-dependencies]`
-- When removing dependencies, also remove from `microdf/_optional.py` VERSIONS dict
 
 ## Documentation
 - Documentation notebooks are in `docs/` directory
