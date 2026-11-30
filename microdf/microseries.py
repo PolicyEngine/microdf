@@ -1190,73 +1190,65 @@ MicroSeries.FUNCTIONS = sum(
 )
 
 
-class MicroSeriesGroupBy(pd.core.groupby.generic.SeriesGroupBy):
-    def _init(self):
-        def _weighted_agg(name) -> Callable:
-            def via_micro_series(row, *args, **kwargs):
-                return getattr(MicroSeries(row.a, weights=row.w), name)(*args, **kwargs)
+def _grouped_result_as_columns(result: pd.DataFrame) -> pd.DataFrame:
+    keys = result.iloc[:, :0].reset_index(allow_duplicates=True)
+    # An explicitly selected grouping column can also be a result column.
+    keys = keys.loc[:, ~keys.columns.isin(result.columns)]
+    return pd.concat([keys, result.reset_index(drop=True)], axis=1)
 
+
+class MicroSeriesGroupBy(pd.core.groupby.generic.SeriesGroupBy):
+    def _init(self, indexed_groupby=None):
+        grouped = self if indexed_groupby is None else indexed_groupby
+
+        def _weighted_agg(name) -> Callable:
             fn = getattr(MicroSeries, name)
 
             @wraps(fn)
             def _weighted_agg_fn(*args, **kwargs) -> Union[pd.Series, pd.DataFrame]:
-                arrays = self.apply(np.array)
+                arrays = grouped.apply(np.array)
                 weights = self.weights.apply(np.array)
-                df = pd.DataFrame(dict(a=arrays, w=weights))
-                is_array = len(args) > 0 and hasattr(args[0], "__len__")
-                if (
-                    name in MicroSeries.SCALAR_FUNCTIONS
-                    or name in MicroSeries.AGNOSTIC_FUNCTIONS
-                    and not is_array
-                ):
-                    result = df.agg(
-                        lambda row: via_micro_series(row, *args, **kwargs),
-                        axis=1,
-                    )
-                elif (
-                    name in MicroSeries.VECTOR_FUNCTIONS
-                    or name in MicroSeries.AGNOSTIC_FUNCTIONS
-                    and is_array
-                ):
-                    if name in MicroSeries.AGNOSTIC_FUNCTIONS and not df.empty:
-                        # Concatenate values without keys: concat rejects missing
-                        # MultiIndex keys even when groupby(dropna=False) retains
-                        # them. Reuse the grouping levels and codes so missing
-                        # labels keep the same representation as scalar results.
-                        results = [
-                            via_micro_series(row, *args, **kwargs)
-                            for _, row in df.iterrows()
-                        ]
-                        result = pd.concat(results)
-                        group_index = (
-                            df.index
-                            if isinstance(df.index, pd.MultiIndex)
-                            else pd.MultiIndex.from_arrays([df.index])
-                        )
-                        quantile_codes, quantile_levels = result.index.factorize(
-                            sort=False
-                        )
-                        result.index = pd.MultiIndex(
-                            levels=[*group_index.levels, quantile_levels],
-                            codes=[
-                                codes.repeat(len(results[0]))
-                                for codes in group_index.codes
-                            ]
-                            + [quantile_codes],
-                            names=[*df.index.names, result.index.name],
-                            # Existing group codes are valid; checking would
-                            # rewrite their retained missing labels to -1.
-                            verify_integrity=False,
-                        )
-                        return result
-                    result = df.apply(
-                        lambda row: via_micro_series(row, *args, **kwargs),
-                        axis=1,
-                    )
-                    return result.stack()
+                results = [
+                    fn(MicroSeries(values, weights=group_weights), *args, **kwargs)
+                    for values, group_weights in zip(arrays, weights)
+                ]
+                vector = name in MicroSeries.VECTOR_FUNCTIONS
+                if name in MicroSeries.AGNOSTIC_FUNCTIONS:
+                    q = args[0] if args else kwargs.get("q")
+                    vector = np.ndim(q) != 0
+
+                if vector:
+                    result = self._combine_vectors(arrays.index, results)
+                else:
+                    result = pd.Series(results, index=arrays.index)
+                if not self.as_index:
+                    return _grouped_result_as_columns(result.to_frame(self.obj.name))
                 return result
 
             return _weighted_agg_fn
 
         for fn_name in MicroSeries.FUNCTIONS:
             setattr(self, fn_name, _weighted_agg(fn_name))
+
+    @staticmethod
+    def _combine_vectors(groups, results) -> pd.Series:
+        # Concatenate group results directly to retain NaN values and avoid
+        # padding shorter groups. The last level holds local row positions or q.
+        result = (
+            pd.concat([pd.Series(value) for value in results])
+            if results
+            else pd.Series(dtype=float)
+        )
+        if not isinstance(groups, pd.MultiIndex):
+            groups = pd.MultiIndex.from_arrays([groups])
+        lengths = [len(value) for value in results]
+        codes, levels = result.index.factorize(sort=False)
+        result.index = pd.MultiIndex(
+            levels=[*groups.levels, levels],
+            codes=[group_codes.repeat(lengths) for group_codes in groups.codes]
+            + [codes],
+            names=[*groups.names, result.index.name],
+            # Keep the original codes for retained missing grouping keys.
+            verify_integrity=False,
+        )
+        return result
