@@ -6,6 +6,13 @@ import pytest
 
 from microdf import MicroSeries
 
+# pandas 3.1 aligns binary ufunc inputs with ``Series.align``: the result has
+# the same sorted labels whichever input handles the call, and duplicate labels
+# are matched pairwise instead of raising.
+PANDAS_ALIGNS_UFUNC_INPUTS = tuple(
+    int(part) for part in pd.__version__.split(".")[:2]
+) >= (3, 1)
+
 
 def test_maximum_preserves_issue_322_weighted_total():
     weighted = MicroSeries([10, 20], weights=[2, 9])
@@ -175,6 +182,14 @@ def test_binary_ufunc_preserves_pandas_duplicate_alignment_errors(ufunc):
     source = pd.Series([10, 20, 30], index=["b", "a", "a"])
     other = pd.Series([23, 41, 95], index=["a", "a", "b"])
     weighted = MicroSeries(source, weights=[2, 9, 5])
+
+    if PANDAS_ALIGNS_UFUNC_INPUTS:
+        # Pandas pairs every matching label, so its values are defined, but
+        # the repeated rows have no unique weight assignment.
+        assert ufunc(other, source).index.tolist() == ["a", "a", "a", "a", "b"]
+        with pytest.raises(ValueError, match="Cannot propagate weights"):
+            ufunc(other, weighted)
+        return
 
     with pytest.raises(ValueError) as pandas_error:
         ufunc(other, source)
@@ -437,7 +452,9 @@ def test_inherited_priority_series_preserves_unsorted_dispatch_order(
     result = ufunc(*inputs)
 
     assert expected.index.tolist() == (
-        ["c", "a", "b"] if weighted_first else ["a", "b", "c"]
+        ["c", "a", "b"]
+        if weighted_first and not PANDAS_ALIGNS_UFUNC_INPUTS
+        else ["a", "b", "c"]
     )
     assert isinstance(result, MicroSeries)
     pd.testing.assert_series_equal(pd.Series(result), expected)
@@ -479,7 +496,9 @@ def test_inherited_priority_output_preserves_unsorted_dispatch_order(
     result = np.maximum(*inputs, out=out, **kwargs)
 
     assert expected.index.tolist() == (
-        ["c", "a", "b"] if weighted_first else ["a", "b", "c"]
+        ["c", "a", "b"]
+        if weighted_first and not PANDAS_ALIGNS_UFUNC_INPUTS
+        else ["a", "b", "c"]
     )
     pd.testing.assert_series_equal(pd.Series(result), expected)
     if out is not None:
@@ -490,7 +509,10 @@ def test_inherited_priority_output_preserves_unsorted_dispatch_order(
         ) == np.shares_memory(np.asarray(expected), np.asarray(plain_out))
     if output_kind == "array":
         np.testing.assert_array_equal(
-            out, [30.0, -77.0, 45.0] if weighted_first else [18.0, -77.0, 30.0]
+            out,
+            [30.0, -77.0, 45.0]
+            if weighted_first and not PANDAS_ALIGNS_UFUNC_INPUTS
+            else [18.0, -77.0, 30.0],
         )
     if output_kind == "micro":
         np.testing.assert_array_equal(out.weights, [19, 23, 29])
@@ -584,6 +606,36 @@ def test_inherited_priority_row_rejection_preserves_inputs_and_outputs(
         assert out.name == ("amount" if output_kind == "input" else "destination")
     if output_weights is not None:
         pd.testing.assert_series_equal(out.weights, output_weights)
+
+
+@pytest.mark.parametrize("weighted_first", [True, False])
+@pytest.mark.parametrize("output_kind", ["array", "series", "micro"])
+@pytest.mark.parametrize(
+    "source_labels,other_labels",
+    [(["a", "a", "b"], ["b", "a", "a"]), (["b", "a", "a"], ["a", "a", "b"])],
+)
+def test_inherited_priority_duplicate_row_rejection_leaves_output_unchanged(
+    weighted_first, output_kind, source_labels, other_labels
+):
+    class HigherPrioritySeries(pd.Series):
+        __array_priority__ = MicroSeries.__array_priority__ + 1
+
+    weighted = MicroSeries([1.0, 2.0, 4.0], index=source_labels, weights=[3, 7, 11])
+    higher = HigherPrioritySeries([9.0, 8.0, 6.0], index=other_labels)
+    inputs = (weighted, higher) if weighted_first else (higher, weighted)
+    # Pandas 3.1 pairs the duplicates into five rows, so an output of that
+    # length would accept its values before the weights are found ambiguous.
+    out = np.full(5, -99.0)
+    if output_kind != "array":
+        out = pd.Series(out, index=["a", "a", "a", "a", "b"])
+    if output_kind == "micro":
+        out = MicroSeries(out, weights=[19, 20, 21, 22, 23])
+
+    with pytest.raises(ValueError):
+        np.maximum(*inputs, out=out)
+
+    np.testing.assert_array_equal(np.asarray(out), np.full(5, -99.0))
+    np.testing.assert_array_equal(weighted.weights, [3, 7, 11])
 
 
 @pytest.mark.parametrize("weighted_first", [True, False])

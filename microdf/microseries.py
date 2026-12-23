@@ -15,6 +15,20 @@ from microdf._weights import (
 
 logger = logging.getLogger(__name__)
 
+# pandas 3.1 aligns the inputs of a binary ufunc with ``Series.align``, in the
+# order they were passed. Earlier versions join the receiver's index to the
+# second input's, which can drop labels and rejects duplicates.
+_PANDAS_ALIGNS_UFUNC_INPUTS = tuple(
+    int(part) for part in pd.__version__.split(".")[:2]
+) >= (3, 1)
+
+
+def _binary_ufunc_index(left: pd.Series, right: pd.Series, receiver: pd.Series):
+    """Return the row index pandas gives a binary ufunc's result."""
+    if _PANDAS_ALIGNS_UFUNC_INPUTS:
+        return left.align(right, join="outer")[0].index
+    return receiver.index.union(right.index)
+
 
 def _weighted_centered_vector(
     values: np.ndarray, weights: np.ndarray
@@ -237,15 +251,16 @@ class MicroSeries(WeightPropagationMixin, pd.Series):
             and (not has_output or inherited_series_priority)
         ):
             # pandas' generic ufunc reconstruction drops metadata for multiple
-            # Series. Preserve pandas' selected handler receiver because it
-            # determines alignment order, including positional output masks.
+            # Series. Preserve pandas' selected handler receiver because, before
+            # pandas 3.1, it determines alignment order, including positional
+            # output masks.
             plain = tuple(
                 pd.Series(value, copy=False).__finalize__(value) for value in inputs
             )
             if has_output:
-                # Match pandas' receiver-based alignment before it writes out.
+                # Match pandas' alignment before it writes out.
                 # Reconstruction must not discover invalid row weights later.
-                result_index = plain[dispatch_index].index.union(plain[1].index)
+                result_index = _binary_ufunc_index(*plain, plain[dispatch_index])
                 aligned_weights(self, result_index)
                 for output in out:
                     if isinstance(output, MicroSeries):
