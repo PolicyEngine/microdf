@@ -1,3 +1,10 @@
+## [1.6.3] - 2026-12-30
+
+### Fixed
+
+- Keep the name of weights given as a named Series, so that `set_weights(..., preserve_old=True)` saves the old ones as `old_<name>`. Raise a `ValueError` if that column already exists.
+
+
 ## [1.6.2] - 2026-12-30
 
 ### Fixed
