@@ -13,10 +13,9 @@ centering is also available. These estimators support common-factor replication
 schemes, not arbitrary stratified jackknife or averaged-bootstrap designs that
 require additional or replicate-specific factors.
 
-Changing the main weights without corresponding design-consistent adjustments
-to the replicate weights invalidates the original replicates. Calibration can
-be valid when the required calibration is repeated appropriately for every
-replicate.
+Changing the main weights alone can invalidate the original replicates. Apply
+design-consistent adjustments to both sets of weights when needed. For
+calibration, repeat the calibration procedure for each replicate.
 """
 
 from __future__ import annotations
@@ -29,13 +28,13 @@ import pandas as pd
 # Scale applied to the sum of squared deviations from the selected center.
 # R is the number of replicates.
 METHOD_FACTORS = {
-    # Unstratified JK1 / common-factor delete-group jackknife: (R - 1) / R.
+    # Unstratified JK1 without an FPC and compatible delete-group jackknife.
     "jackknife": lambda r: (r - 1) / r,
     # Balanced repeated replication: 1 / R.
     "brr": lambda r: 1 / r,
-    # Bootstrap replicates: 1 / R.
-    "bootstrap": lambda r: 1 / r,
-    # Successive difference replication, as used for the ACS and CPS: 4 / R.
+    # Standard scale for supplied, non-averaged bootstrap weights: 1 / (R - 1).
+    "bootstrap": lambda r: 1 / (r - 1),
+    # ACS successive difference replication and CPS ASEC both use 4 / R.
     "successive-difference": lambda r: 4 / r,
 }
 
@@ -60,15 +59,18 @@ def replicate_variance(
 
     Variance is the method's scale factor times the sum of squared deviations
     of replicate estimates from the selected center. The supported factors
-    are ``(R - 1) / R`` for unstratified JK1 or common-factor delete-group
-    jackknife, ``1 / R`` for BRR and bootstrap, ``4 / R`` for successive
-    difference, and ``1 / (R * (1 - fay_k)**2)`` for Fay's BRR. Select the
-    factor and center specified by the survey; arbitrary stratified jackknife
-    and averaged-bootstrap schemes requiring other factors are unsupported.
+    are ``(R - 1) / R`` for unstratified JK1 without a finite population
+    correction or delete-group jackknife using the same scale, ``1 / R`` for BRR,
+    ``1 / (R - 1)`` for supplied, non-averaged bootstrap weights with the
+    standard scale, ``4 / R`` for successive difference, and
+    ``1 / (R * (1 - fay_k)**2)`` for Fay's BRR.
+    Select the factor and center specified by the survey. Designs that
+    need other factors, such as arbitrary stratified jackknife and
+    averaged bootstrap, are unsupported.
     Validity also depends on the statistic: nonsmooth quantiles can require
     an appropriate replication method or smoothing of replicate estimates.
 
-    :param series: A MicroSeries. Its own weights give the point estimate.
+    :param series: A MicroSeries. Its own weights give the full-sample center.
     :param statistic: Callable taking a MicroSeries and returning a float,
         for example ``lambda s: s.gini()``.
     :param replicate_weights: Array or frame of shape ``(len(series), R)``
@@ -76,7 +78,7 @@ def replicate_variance(
         DataFrame index labels are ignored.
     :param method: One of ``jackknife``, ``brr``, ``bootstrap``,
         ``successive-difference``, or ``fay`` (which requires ``fay_k``).
-    :param fay_k: Fay's perturbation constant, required when
+    :param fay_k: Fay's perturbation constant in ``[0, 1)``, required when
         ``method="fay"``.
     :param centering: ``full-sample`` (default) centers on ``statistic(series)``;
         ``replicate-mean`` centers on the mean of the replicate estimates.
