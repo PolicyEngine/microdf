@@ -141,3 +141,20 @@ def test_renamed_weights_are_independent(kind):
         restored = pickle.loads(pickle.dumps(renamed))
         assert restored.weights_col == "w"
         assert restored.sum()["income"] == 10 * 100 + 20 * 2
+
+
+@pytest.mark.parametrize("name", ["base", None])
+def test_external_weights_after_pickle(name):
+    df = mdf.MicroDataFrame(
+        {"x": [10, 20]},
+        index=[7, 8],
+        weights=pd.Series([9, 1], index=[8, 7], name=name),
+    )
+    restored = pickle.loads(pickle.dumps(df))
+    assert restored.weights_col is None
+    restored.set_weights([3, 4], preserve_old=True)
+    if name is None:
+        assert list(restored.columns) == ["x"]
+    else:
+        assert restored["old_base"].tolist() == [9, 1]
+    assert restored.x.sum() == 110

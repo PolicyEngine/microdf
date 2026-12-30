@@ -1,0 +1,4 @@
+- bump: patch
+  changes:
+    fixed:
+    - Preserve named Series weights on replacement with preserve_old=True and reject collisions with existing columns.

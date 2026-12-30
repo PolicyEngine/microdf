@@ -129,7 +129,7 @@ the series can compute, including the Gini coefficient and quantiles.
 
 | Method | Signature | Description |
 |---|---|---|
-| `set_weights` | `(weights: Union[ndarray, str], preserve_old: Optional[bool] = False) -> None` | Sets the weights for the MicroDataFrame. |
+| `set_weights` | `(weights: Union[ndarray, Series, str], preserve_old: Optional[bool] = False) -> None` | Sets the weights for the MicroDataFrame. |
 | `set_weight_col` | `(column: str, preserve_old: Optional[bool] = False) -> None` | Sets the weights for the MicroDataFrame by specifying the name of the weight column. |
 | `nullify_weights` | `() -> None` | Set all weights to 1, effectively making the DataFrame unweighted. |
 
