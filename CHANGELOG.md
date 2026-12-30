@@ -1,3 +1,14 @@
+## [1.6.0] - 2026-12-30
+
+### Fixed
+
+- Under pandas 3.1, a NumPy operation that cannot assign weights to its result no longer writes to its `out` array first.
+
+### Removed
+
+- Drop Python 3.9, which reached end of life in October 2025. Python 3.10 or later is required.
+
+
 ## [1.5.12] - 2026-10-12
 
 ### Changed
