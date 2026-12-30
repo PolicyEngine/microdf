@@ -1,3 +1,10 @@
+## [1.6.1] - 2026-12-30
+
+### Fixed
+
+- Scale bootstrap replicate variance by 1 / (R - 1), the standard factor for non-averaged bootstrap weights, instead of 1 / R.
+
+
 ## [1.6.0] - 2026-12-30
 
 ### Fixed
