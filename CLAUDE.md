@@ -7,7 +7,7 @@
 - `ruff format` uses its default 88-character line length. The Makefile sets a 79-character wrap width for `docformatter`.
 
 ## Changelog Requirements
-- Every PR targeting `main` must add a fragment under the root `changelog.d/` directory.
+- Every PR targeting `main` must add a fragment under the root `changelog.d/` directory. Dependabot's lock file updates are exempt.
 - Name it `changelog.d/<name>.<type>.md`, for example `changelog.d/fix-copy-performance.fixed.md`.
 - The types in `pyproject.toml` determine the version bump. Use `fixed` or `changed` for a patch, `added` or `removed` for a minor bump, and `breaking` for a major bump.
 - Write a brief description of the change in Markdown and end the file with a newline.

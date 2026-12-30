@@ -10,6 +10,8 @@ permissions:
 jobs:
   check-changelog:
     name: Check changelog fragment
+    # Dependabot changes only uv.lock, which is not part of the package.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
