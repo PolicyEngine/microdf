@@ -1,16 +1,16 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<?xml-stylesheet type="text/xsl" href="http://localhost:3000/sitemap_style.xsl" ?>
+<?xml-stylesheet type="text/xsl" href="http://pre.render/sitemap_style.xsl" ?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url>
-    <loc>http://localhost:3000</loc>
+    <loc>http://pre.render</loc>
   </url>
   <url>
-    <loc>http://localhost:3000/examples</loc>
+    <loc>http://pre.render/examples</loc>
   </url>
   <url>
-    <loc>http://localhost:3000/gini</loc>
+    <loc>http://pre.render/gini</loc>
   </url>
   <url>
-    <loc>http://localhost:3000/api</loc>
+    <loc>http://pre.render/api</loc>
   </url>
 </urlset>
