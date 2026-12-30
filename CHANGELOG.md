@@ -1,3 +1,12 @@
+## [1.6.2] - 2026-12-30
+
+### Fixed
+
+- Fixed O(N²) weight linking in MicroDataFrame.copy()
+- Migrate versioning workflow from the expired POLICYENGINE_GITHUB PAT to a short-lived GitHub App token, matching the pattern already used by policyengine-us and policyengine-api.
+- Require each pull request to add a changelog fragment with a configured type.
+
+
 ## [1.6.1] - 2026-12-30
 
 ### Fixed
