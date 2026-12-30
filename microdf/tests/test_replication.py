@@ -55,7 +55,7 @@ def test_works_for_statistics_with_no_analytic_variance(
     [
         ("jackknife", 199 / 200),
         ("brr", 1 / 200),
-        ("bootstrap", 1 / 200),
+        ("bootstrap", 1 / 199),
         ("successive-difference", 4 / 200),
     ],
 )
@@ -69,6 +69,48 @@ def test_each_method_applies_its_own_scale(
     reference = replicate_variance(series, lambda s: s.mean(), replicates, method="brr")
 
     assert variance == pytest.approx(reference * expected_factor * 200, rel=1e-9)
+
+
+def test_delete_one_jackknife_mean_matches_analytic_variance():
+    values = np.array([1, 3, 4, 8])
+    n = len(values)
+    series = MicroSeries(values, weights=np.ones(n))
+    replicates = (np.ones((n, n)) - np.eye(n)) * n / (n - 1)
+
+    observed = replicate_variance(
+        series, MicroSeries.mean, replicates, method="jackknife"
+    )
+
+    assert observed == pytest.approx(np.var(values, ddof=1) / n)
+
+
+@pytest.mark.parametrize(
+    "method,fay_k,factor",
+    [
+        ("jackknife", None, 3 / 4),
+        ("brr", None, 1 / 4),
+        ("bootstrap", None, 1 / 3),
+        ("successive-difference", None, 4 / 4),
+        ("fay", 0.25, 4 / 9),
+    ],
+)
+@pytest.mark.parametrize("centering", ["full-sample", "replicate-mean"])
+def test_replicate_variance_matches_numpy(method, fay_k, factor, centering):
+    values = np.array([1, 3, 8])
+    weights = np.array([1, 2, 3])
+    replicates = np.array([[3, 1, 0, 2], [1, 4, 1, 1], [0, 1, 5, 2]])
+    series = MicroSeries(values, weights=weights)
+    estimates = values @ replicates / replicates.sum(axis=0)
+    center = (
+        np.average(values, weights=weights)
+        if centering == "full-sample"
+        else np.mean(estimates)
+    )
+    expected = factor * np.sum((estimates - center) ** 2)
+
+    assert replicate_variance(
+        series, MicroSeries.mean, replicates, method, fay_k, centering=centering
+    ) == pytest.approx(expected)
 
 
 def test_fay_requires_and_uses_its_constant(series_and_replicates):
@@ -161,7 +203,7 @@ def test_replicates_preserve_exact_large_integer_categories(dtype):
     [
         ("jackknife", None, 1088 / 3, 3136 / 9),
         ("brr", None, 544 / 3, 1568 / 9),
-        ("bootstrap", None, 544 / 3, 1568 / 9),
+        ("bootstrap", None, 544 / 2, 1568 / 6),
         ("successive-difference", None, 2176 / 3, 6272 / 9),
         ("fay", 0.5, 2176 / 3, 6272 / 9),
     ],
@@ -197,7 +239,7 @@ def test_centering_uses_exact_nonlinear_replicate_estimates(
 def test_default_centering_retains_full_sample_estimate():
     series = MicroSeries([1, 3], weights=[1, 1])
     replicates = np.array([[2, 1, 0], [0, 1, 2]])
-    expected_variance = 544 / 3
+    expected_variance = 544 / 2
 
     def squared_total(sample):
         return sample.sum() ** 2
@@ -261,7 +303,7 @@ def _replication_result(series, statistic, replicates, api, **kwargs):
     [
         ("jackknife", None, 5e153, 1.75e308),
         ("brr", None, 1e154, 1e308),
-        ("bootstrap", None, 1e154, 1e308),
+        ("bootstrap", None, 1e154, 1e308 * (8 / 7)),
         ("successive-difference", None, 5e153, 1e308),
         ("fay", 0.5, 5e153, 1e308),
     ],
@@ -273,7 +315,7 @@ def test_large_finite_replicate_variance(
 ):
     series = MicroSeries([0.0, 2 * amplitude], weights=[1, 1])
     replicates = np.tile([[2, 0], [0, 2]], (1, 4))
-    # Eight deviations are +/- amplitude. The factors are 7/8, 1/8 or 1/2.
+    # Eight deviations are +/- amplitude. The factors are 7/8, 1/8, 1/7 or 1/2.
     # Every method has a finite variance despite an overflowing raw sum.
     expected = expected_variance if api == "variance" else np.sqrt(expected_variance)
     observed = _replication_result(
@@ -312,7 +354,7 @@ def test_identical_large_replicates_have_zero_variance(centering, api):
     [
         ("jackknife", None, 3),
         ("brr", None, 1),
-        ("bootstrap", None, 1),
+        ("bootstrap", None, 4 / 3),
         ("successive-difference", None, 4),
         ("fay", 0.5, 4),
     ],

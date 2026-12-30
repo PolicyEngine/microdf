@@ -15,6 +15,20 @@ from microdf._weights import (
 
 logger = logging.getLogger(__name__)
 
+# pandas 3.1 aligns the inputs of a binary ufunc with ``Series.align``, in the
+# order they were passed. Earlier versions join the receiver's index to the
+# second input's, which can drop labels and rejects duplicates.
+_PANDAS_ALIGNS_UFUNC_INPUTS = tuple(
+    int(part) for part in pd.__version__.split(".")[:2]
+) >= (3, 1)
+
+
+def _binary_ufunc_index(left: pd.Series, right: pd.Series, receiver: pd.Series):
+    """Return the row index pandas gives a binary ufunc's result."""
+    if _PANDAS_ALIGNS_UFUNC_INPUTS:
+        return left.align(right, join="outer")[0].index
+    return receiver.index.union(right.index)
+
 
 def _weighted_centered_vector(
     values: np.ndarray, weights: np.ndarray
@@ -237,15 +251,16 @@ class MicroSeries(WeightPropagationMixin, pd.Series):
             and (not has_output or inherited_series_priority)
         ):
             # pandas' generic ufunc reconstruction drops metadata for multiple
-            # Series. Preserve pandas' selected handler receiver because it
-            # determines alignment order, including positional output masks.
+            # Series. Preserve pandas' selected handler receiver because, before
+            # pandas 3.1, it determines alignment order, including positional
+            # output masks.
             plain = tuple(
                 pd.Series(value, copy=False).__finalize__(value) for value in inputs
             )
             if has_output:
-                # Match pandas' receiver-based alignment before it writes out.
+                # Match pandas' alignment before it writes out.
                 # Reconstruction must not discover invalid row weights later.
-                result_index = plain[dispatch_index].index.union(plain[1].index)
+                result_index = _binary_ufunc_index(*plain, plain[dispatch_index])
                 aligned_weights(self, result_index)
                 for output in out:
                     if isinstance(output, MicroSeries):
@@ -625,9 +640,10 @@ class MicroSeries(WeightPropagationMixin, pd.Series):
     def quantile(self, q: np.ndarray, skipna: bool = True) -> pd.Series:
         """Calculates weighted quantiles of the MicroSeries.
 
-        Uses the inverse CDF method: the q-th quantile is the smallest
-        value where the cumulative weight proportion >= q. This matches
-        the default behavior of R's survey::svyquantile.
+        The inverse CDF returns the smallest value whose cumulative share
+        of positive weight reaches q. This is the lower-endpoint convention
+        of R's survey::svyquantile with qrule="math", the default since
+        survey 4.1. Floating-point accumulation can affect boundary values.
 
         :param q: Quantile(s) to calculate, must be in [0, 1].
         :type q: float or np.ndarray
@@ -715,13 +731,13 @@ class MicroSeries(WeightPropagationMixin, pd.Series):
 
         The factor and centering convention must match the survey design.
         Supported schemes use a common factor: jackknife covers unstratified
-        JK1 or common-factor delete-group replication, not arbitrary stratified
-        jackknife. Averaged bootstrap requiring additional factors is not
-        supported. See :func:`microdf.replication.replicate_variance` for factors.
+        JK1 without a finite population correction and delete-group replication
+        using the same factor. See
+        :func:`microdf.replication.replicate_variance` for factors.
 
-        Changing main weights without corresponding design-consistent replicate
-        adjustments invalidates the original replicates. Calibration can be
-        valid when repeated appropriately for every replicate.
+        Changing main weights alone can invalidate the original replicates.
+        Apply design-consistent adjustments to both sets of weights when
+        needed. For calibration, repeat the procedure for each replicate.
 
         :param statistic: Callable taking a MicroSeries and returning a float, e.g.
             ``lambda s: s.median()``.

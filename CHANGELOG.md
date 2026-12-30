@@ -1,3 +1,30 @@
+## [1.6.2] - 2026-12-30
+
+### Fixed
+
+- Fixed O(N²) weight linking in MicroDataFrame.copy()
+- Migrate versioning workflow from the expired POLICYENGINE_GITHUB PAT to a short-lived GitHub App token, matching the pattern already used by policyengine-us and policyengine-api.
+- Require each pull request to add a changelog fragment with a configured type.
+
+
+## [1.6.1] - 2026-12-30
+
+### Fixed
+
+- Scale bootstrap replicate variance by 1 / (R - 1), the standard factor for non-averaged bootstrap weights, instead of 1 / R.
+
+
+## [1.6.0] - 2026-12-30
+
+### Fixed
+
+- Under pandas 3.1, a NumPy operation that cannot assign weights to its result no longer writes to its `out` array first.
+
+### Removed
+
+- Drop Python 3.9, which reached end of life in October 2025. Python 3.10 or later is required.
+
+
 ## [1.5.12] - 2026-10-12
 
 ### Changed
