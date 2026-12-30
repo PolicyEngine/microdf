@@ -106,3 +106,25 @@ def test_reset_index_owns_independently_mutable_weights(index, level, drop, inpl
     original_weights.iloc[1] = 200
     np.testing.assert_array_equal(result.weights, [100, 9, 3])
     assert result.x.sum() == 10 * 100 + 20 * 9 + 30 * 3
+
+
+def test_named_weights_are_positional_and_anonymous_replacements_clear_name():
+    df = mdf.MicroDataFrame({"x": [10, 20]}, index=[7, 8])
+    df.set_weights(pd.Series([9, 1], index=[8, 7], name="base"))
+    assert df.weights_col is None
+    assert df.weights.name == "base"
+    assert df.x.sum() == 110
+    df.set_weights(np.array([3, 4]), preserve_old=True)
+    assert df["old_base"].tolist() == [9, 1]
+    assert df.weights.name is None
+    df.set_weights([5, 6], preserve_old=True)
+    assert list(df.columns) == ["x", "old_base"]
+
+
+@pytest.mark.parametrize("weights", ["base", pd.Series([9, 1], name="base")])
+def test_preserve_old_rejects_existing_column(weights):
+    df = mdf.MicroDataFrame({"base": [9, 1], "old_base": [7, 8]}, weights=weights)
+    with pytest.raises(ValueError, match="old_base"):
+        df.set_weights([3, 4], preserve_old=True)
+    assert df["old_base"].tolist() == [7, 8]
+    assert df.weights.tolist() == [9, 1]

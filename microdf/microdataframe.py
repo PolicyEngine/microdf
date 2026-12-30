@@ -418,7 +418,7 @@ class MicroDataFrame(WeightPropagationMixin, pd.DataFrame):
 
     def set_weights(
         self,
-        weights: Union[np.ndarray, str],
+        weights: Union[np.ndarray, pd.Series, str],
         preserve_old: Optional[bool] = False,
     ) -> None:
         """Sets the weights for the MicroDataFrame.
@@ -426,13 +426,19 @@ class MicroDataFrame(WeightPropagationMixin, pd.DataFrame):
         If a string is received, it will be assumed to be the column name of
         the weight column.
 
-        :param weights: Array of weights.
-        :param preserve_old: If True, keeps the old weights as a column when
-            new weights are provided.
-        :type weights: np.ndarray
+        :param weights: Column name or positional weights, including a Series.
+        :param preserve_old: Save named weights as ``old_<name>``. Raises
+            ValueError if that column already exists.
         """
-        if preserve_old and self.weights_col is not None:
-            self["old_" + self.weights_col] = self.weights
+        if preserve_old:
+            name = self.weights_col
+            if name is None:
+                name = self.weights.name
+            if name is not None:
+                column = f"old_{name}"
+                if column in self.columns:
+                    raise ValueError(f"Column {column!r} already exists")
+                self[column] = self.weights
 
         if isinstance(weights, str):
             self.weights_col = weights
@@ -455,12 +461,14 @@ class MicroDataFrame(WeightPropagationMixin, pd.DataFrame):
             # label, so any non-default index silently produces all-NaN
             # and aggregations collapse to 0. If a Series is passed in,
             # strip its index so we position-align to self.index.
+            name = None
             if isinstance(weights, pd.Series):
+                name = weights.name
                 weights = weights.values
             with warnings.catch_warnings():
                 warnings.filterwarnings("ignore", category=UserWarning)
                 self.weights = pd.Series(
-                    np.asarray(weights), index=self.index, dtype=float
+                    np.asarray(weights), index=self.index, dtype=float, name=name
                 )
             self._link_all_weights()
 
@@ -486,12 +494,9 @@ class MicroDataFrame(WeightPropagationMixin, pd.DataFrame):
             stacklevel=2,
         )
 
-        if preserve_old and self.weights_col is not None:
-            self["old_" + self.weights_col] = self.weights
-
         # Delegate to set_weights: it validates length and builds an
         # index-aligned float Series rather than a bare ndarray.
-        self.set_weights(column)
+        self.set_weights(column, preserve_old=preserve_old)
 
     def nullify_weights(self) -> None:
         """Set all weights to 1, effectively making the DataFrame unweighted.
