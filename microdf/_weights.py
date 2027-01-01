@@ -30,6 +30,11 @@ def finalize_weights(result, source, method, previous_weights):
             "Cannot transpose row weights onto columns. "
             "Convert to a pandas DataFrame first and supply explicit result weights."
         )
+    if method == "merge":
+        raise ValueError(
+            "Cannot propagate row weights through pandas.merge. "
+            "Use MicroDataFrame.merge to preserve left row weights."
+        )
     if method == "concat":
         objects = source.objs
         if not all(isinstance(obj, WeightPropagationMixin) for obj in objects):
